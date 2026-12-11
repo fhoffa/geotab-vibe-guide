@@ -125,7 +125,9 @@ Before you write the reply, read the `sql`:
 - **`FROM`**: is it the table you meant? `Diagnostic` instead of `StatusData` means the catalog answered.
 - **Filters**: `IsTracked`, `GpsValid`, speed or ignition filters you didn't ask for.
 - **Window**: do the date bounds match what you asked? Then read `freshness.message`. "The query date range
-  was adjusted because data was not available…" means the agent changed the window; tell the user.
+  was adjusted because data was not available…" is a warning to check, not proof: the message has appeared
+  while the SQL's bounds matched the ask. Compare it with the SQL's `WHERE` clause (or the returned min/max
+  timestamps), and tell the user the window changed only if it did.
 - **Constants**: numbers you didn't supply (a fuel price, a CO2 factor, a weighting) and ids that look made
   up. Say which assumptions came from the agent.
 - **`CAST(NULL AS …)` columns**: a part of the question the agent could not answer. Ask that part again on
@@ -196,8 +198,10 @@ row_count: 5 · freshness: fresh · ≈ 11–13 s
 
 Reading it: the `FROM` is right, the window is seven days, no `IsTracked` filter crept in, and "speeding"
 covers every rule with that word in its name (both GPS and posted-speed rules). The five values sit within a
-few events of each other, so the honest answer is "speeding is spread across the fleet, not one bad driver".
-The SQL is what lets you say that with confidence.
+few events of each other, so the honest answer is "the top five vehicles are close together, with no single
+outlier". That is all this result supports: the other 45 vehicles aren't in it, and it counts vehicles, not
+drivers. To say how speeding is spread across the fleet, ask for every vehicle's count (or a distribution); to
+talk about drivers, ask a driver-level question. Reading the SQL is what tells you which claims the rows can carry.
 
 ## Ready-made prompts
 
