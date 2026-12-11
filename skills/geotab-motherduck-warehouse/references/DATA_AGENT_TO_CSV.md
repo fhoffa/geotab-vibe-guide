@@ -8,20 +8,22 @@ Tool: `mcp__MyGeotab_MCP__AskDataAgent(database, prompt, delegation_context?, se
 
 > Measured 2026-10-29/30 on `demo_fh8` (and `demo_fh_vegas8` for the core probes), `my.geotab.com`,
 > 50-vehicle Iberia demo fleets — probes P19–P27 in [`EVIDENCE_LOG.md`](EVIDENCE_LOG.md). Point-in-time;
-> re-measure on your fleet. Every hazard cited as `Q#` is in [`QUIRKS.md`](QUIRKS.md).
+> re-measure on your fleet. Every hazard cited as `Q#` is in [`QUIRKS.md`](QUIRKS.md). Spot-checked again on
+> `demo_fh9` / `demo_fh_vegas9` on 2026-12-10/11 (P43–P46); the \*8 databases no longer exist. For asking
+> questions (rather than loading), see [`../../geotab/references/DATA_AGENT.md`](../../geotab/references/DATA_AGENT.md).
 
 ## Mental model
 
 ```
 AskDataAgent(database, prompt)            ← stateless: no chat id
-   → {status, sql, data_preview[≤20 rows], row_count, data_uri, turn_id, freshness{status,message}}   (~5–10 KB)
+   → {status, sql, data_preview[≤20 rows], row_count, data_uri, turn_id, columns[{name,kind}], freshness{status,message}}   (~5–10 KB)
    → data_uri  ➜ signed GCS CSV (one file, 24 h)  ➜ hand to MotherDuck read_csv_auto()
    → sql       ➜ the query that ran: your pre-load approval gate (read it EVERY load)
    → row_count ➜ reconcile against COUNT(*) of the CSV before deriving silver
 ```
 
 All of it is plain top-level JSON — nothing to spill to a file or grep. Every call is standalone: rephrase a
-follow-up in full, or pass the previous SQL plus what should change in `delegation_context`.
+follow-up in full, or describe the change in plain words in `delegation_context`.
 
 ## Step 1 — write the prompt
 
@@ -121,16 +123,21 @@ ZONE`, so cast explicitly in the derive. `DiagnosticId` values can contain odd c
 
 ## Delegation (follow-ups)
 
-`delegation_context` takes "the previous SQL + what should change" or output-shaping notes. It works, but the
-agent re-derives its own partition guards (a wider `GpsDateTime >= DATETIME('2026-10-28')` appeared), so the
-follow-up's SQL is **not** the previous SQL with your edit — read it again. Prefer restating the whole prompt;
-use `delegation_context` for output shaping.
+`delegation_context` takes **plain words**: what should change, or output-shaping notes. The tool's description
+(2026-12) says no SQL, no function names such as `SUM(` or `DATE(`, no semicolons, and that requests copying SQL
+from a previous result can be rejected — so don't paste the previous query. Either way the agent re-derives its
+own partition guards (a wider `GpsDateTime >= DATETIME('2026-10-28')` appeared), so the follow-up's SQL is
+**not** the previous SQL with your edit — read it again. Prefer restating the whole prompt; use
+`delegation_context` for output shaping.
 
 ## Performance & freshness (observed)
 
 - Envelope ~5–10 KB. The MCP gives no timing, so latency was measured by bracketing calls with clock readings and
   subtracting turn overhead (±3 s, one run each): the four small aggregate questions from the vibe guide's benchmark took
-  **about 6–10 s each** (P37). Large exports take longer; all calls but a handful returned inside the 60 s tool limit.
+  **about 6–10 s each** on `demo_fh8` (P37). On `demo_fh9`/`demo_fh_vegas9` (2026-12-10, P43) small one-table
+  questions took **≈ 10–13 s**, joined multi-table questions **≈ 18–26 s**, and one-day exports **≈ 23–27 s**
+  (161,587 GPS rows; 66,007 StatusData rows for 2 h). A five-part question timed out at 60 s. All other calls
+  returned inside the 60 s tool limit.
 - GPS pipeline lag ≈ **16–25 s** (two samples: latest point vs wall clock at query time).
 - Four simultaneous calls all succeeded; stay modest.
 
@@ -147,6 +154,7 @@ use `delegation_context` for output shaping.
 | HTTP 502 "Failed to generate a valid query" | future-dated prompt (2/2) | remove future dates; ask "after <past date>" or an open-ended past window (Q8) |
 | miles instead of km / `Local_Date` / `VehicleKPI_Daily` in the SQL | pre-aggregated rollup chosen (Q10, Q5) | ask for raw rows in UTC, pin km |
 | `DATA` instead of `Data` | case drift (Q9) | key by the CSV header, alias in the derive |
+| a requested column aliased from a different column (`FailureMode_Description AS FailureModeId`), a `CAST(NULL AS …)`, or a literal you never gave | substitution, placeholder or invented value (Q19) | reject the load; re-ask naming the exact source column, one thing per call |
 | negative `driving_duration_minutes` | agent-derived `TripDuration − IdlingDuration` (Q4) | ask for raw `TripDuration`/`IdlingDuration`, derive in silver |
-| `-32601 … Database '<x>' was not found on my.geotab.com` | wrong DB name (MotherDuck name ≠ Geotab name) or another server | use the MyGeotab login name; pass `server` for gov/other hosts (Q13) |
+| `-32588 DbUnavailableException` (earlier `-32601`) `… Database '<x>' was not found on my.geotab.com` | wrong DB name (MotherDuck name ≠ Geotab name) or another server | use the MyGeotab login name; pass `server` for gov/other hosts (Q13) |
 | `read_csv_auto` 403 / expired | URL older than ~24 h | re-run the ask to mint a fresh URL |

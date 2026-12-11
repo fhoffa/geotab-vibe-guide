@@ -30,7 +30,7 @@ SETUP
 -----
 Create a `.env` file in the repo root (never commit it):
 
-    GEOTAB_DATABASE=Demo_fh_vegas4
+    GEOTAB_DATABASE=demo_fh_vegas9
     GEOTAB_USERNAME=you@example.com
     GEOTAB_PASSWORD=your_password
     GEOTAB_SERVER=my.geotab.com
