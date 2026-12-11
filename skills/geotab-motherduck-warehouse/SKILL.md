@@ -25,7 +25,8 @@ and when to graduate to it, see [`guides/MCP_TO_MOTHERDUCK_VS_GETFEED_API_ADAPTE
 and [`CHANNELS_AND_FRESHNESS.md`](references/CHANNELS_AND_FRESHNESS.md) §Relationship to the adapter.
 
 > Row counts, timings and quirks here are **observed, not guessed** — and therefore **point-in-time**: the
-> Geotab side was measured on `demo_fh8` / `demo_fh_vegas8` on 2026-10-29/30, the MotherDuck side on the
+> Geotab side was measured on `demo_fh8` / `demo_fh_vegas8` on 2026-10-29/30 (spot-checked on `demo_fh9` /
+> `demo_fh_vegas9` on 2026-12-10/11; the \*8 databases no longer exist), the MotherDuck side on the
 > `geotab_demo_fh4` and `geotab_Demo_fh_vegas4` mirrors in June–July 2026. Every number is dated where it
 > appears; treat it as "true as of that date," re-verify against your own database, and update the date.
 
@@ -42,8 +43,8 @@ and [`CHANNELS_AND_FRESHNESS.md`](references/CHANNELS_AND_FRESHNESS.md) §Relati
 
 Tool prefixes (`mcp__MotherDuck__`, `mcp__MyGeotab_MCP__`) may differ in another client — match by the
 server names the user has connected. **Database names differ across systems:** the Geotab database is the
-MyGeotab login name (e.g. `demo_fh8`), *not* the MotherDuck warehouse name (`geotab_<source>`); passing the
-wrong one gives `-32601 Database '…' was not found on my.geotab.com` (pass `server` for gov/other hosts).
+MyGeotab login name (e.g. `demo_fh9`), *not* the MotherDuck warehouse name (`geotab_<source>`); passing the
+wrong one gives `Database '…' was not found on my.geotab.com` (`-32588 DbUnavailableException`) (pass `server` for gov/other hosts).
 Ask the user rather than guessing.
 
 > **Two kinds of Geotab calls, never conflated:** the **data agent** (`AskDataAgent`, LLM-generated SQL,
@@ -91,6 +92,7 @@ prompts: [`references/DATA_AGENT_TO_CSV.md`](references/DATA_AGENT_TO_CSV.md). M
 - **Q2** — `status: success` can be an **empty answer** (`row_count 0`, `data_uri ""`, `turn_id -1`, or a scalar 0) and a genuinely empty window looks **identical** → **0 rows on a window with data = failure; read `sql`; never advance a watermark on it; confirm with a `Get` count.**
 - **Q3** — The agent can **silently answer for a different window** and its `Trip` table lagged ≥ 1 h 44 min (GPS/Status 11–23 s); the only flag is `freshness: stale` + a message → **on `stale`, compare the returned min/max to the window you asked for; keep trips behind a `Get` completeness check.**
 - **Q4** — Agent-derived columns are the agent's arithmetic: `TripDuration − IdlingDuration` gave **negative** minutes (10 of 77 trips) → **ask for raw columns; derive in silver.**
+- **Q19** — A column can hold something other than its name: `FailureMode_Description AS FailureModeId`, invented constants and diagnostic ids, `CAST(NULL AS …)` for parts it couldn't answer → **read every alias and literal in the SQL; one thing per call.** *(ranks with Q4)*
 - **Q5** — Units convert km → miles unless pinned (2/2, despite `isMetric: true`) → *"in kilometers, do not convert units."*
 - **Q6** — A catalog table can answer instead of the fact table ("engine status data readings" → the `Diagnostic` *catalog*, 2/2) → **name the table; read the `FROM` every load.**
 - **Q7** — Predicates and joins vary per run (guards every query; joins always `LEFT … BETWEEN Device_ActiveFrom/To`; 0 duplicate rows in 6 CSVs) → **read the SQL; dedup silver on the parsed natural key; expect `csv_rows ≥ distinct keys`.**
@@ -105,7 +107,7 @@ prompts: [`references/DATA_AGENT_TO_CSV.md`](references/DATA_AGENT_TO_CSV.md). M
 - **Q14** — Just-changed config (zones, groups, rules, users, metadata) → **read from `Get`**, not the agent. *(a created zone took 23–29 min to appear in the agent)*
 - **Q15** — ChatGPT: **both MCP servers must be the same mode**; **preflight** with a tiny call before any DDL. *(field-reported)*
 
-**⚪ Informational:** **Q16** inline ~5–10 KB envelope, 20-row preview, single `data_uri`, stateless (`delegation_context` for follow-ups); exceptions live in the **`Events`** table · **Q17** `UTC_*` carry `+00:00`, `GpsDateTime` is naive ISO — land `all_varchar`, parse in the derive · **Q18** signed URL lasts 24 h, bucket region varies, one file up to 53 MB; log the `gs://` path not the signature.
+**⚪ Informational:** **Q16** inline ~5–10 KB envelope, 20-row preview, single `data_uri`, stateless (`delegation_context` for follow-ups, plain words only); exceptions live in the **`Events`** table · **Q17** `UTC_*` carry `+00:00`, `GpsDateTime` is naive ISO — land `all_varchar`, parse in the derive · **Q18** signed URL lasts 24 h, bucket region varies, one file up to 53 MB; log the `gs://` path not the signature.
 
 **Always:** the agent **returns the SQL it ran** — by design, an approval surface, not a leak. **Lint it
 before loading** — it exposes the *semantic* 🔴 issues (Q1, Q3–Q7) while they're still free to fix
@@ -150,7 +152,7 @@ DDL, the bronze→silver derive, and the brownfield bootstrap: [`references/MEDA
 | Reference | When to read |
 |-----------|--------------|
 | [`DATA_AGENT_TO_CSV.md`](references/DATA_AGENT_TO_CSV.md) | **Start here for Geotab facts.** `AskDataAgent`: response shape, copy-paste prompts per entity, CSV checks, timeout/chunking, failure modes |
-| [`QUIRKS.md`](references/QUIRKS.md) | The numbered `Q1…Q18` quirk catalog (what to be aware of, why, the one action) |
+| [`QUIRKS.md`](references/QUIRKS.md) | The numbered `Q1…Q19` quirk catalog (what to be aware of, why, the one action) |
 | [`MEDALLION_LOADING.md`](references/MEDALLION_LOADING.md) | The bronze-vs-`Get` decision rule, bronze/silver/gold DDL, append-only bronze + deriving silver from it, the brownfield bootstrap, shape checks, normalized-key dedup, full replay |
 | [`INCREMENTAL_BACKFILL.md`](references/INCREMENTAL_BACKFILL.md) | The backfills (forward catch-up, historical recovery, cross-channel reconciliation, trip re-split), the `warehouse_ingest_log` state table, watermarks, gap detection, the active-only population check, and the settle loop |
 | [`ENTITY_CATALOG.md`](references/ENTITY_CATALOG.md) | What to replicate beyond GPS: per-entity channel, natural keys, suggested schemas, the `Get` pagination quirk (cursor vs date-window) |

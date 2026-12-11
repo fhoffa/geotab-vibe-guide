@@ -10,7 +10,7 @@
 
 | | OData Data Connector | MyGeotab API | Geotab Ace | MCP data agent |
 |---|---|---|---|---|
-| **Speed** | ~5–11s | ~0.5–2s | ~30–45s | ~6–10s for small questions (one run each; large exports take longer; 60s tool limit) |
+| **Speed** | ~5–11s | ~0.5–2s | ~30–45s | ~10–13s for small questions, ~18–26s for questions that join several tables or export a day of data (Dec 2026, one run each; 60s tool limit) |
 | **Data** | Pre-aggregated KPIs | Raw entities | Auto-generated SQL | Auto-generated SQL, plus the SQL and a CSV link for the full result |
 | **Code needed** | Minimal (HTTP GET) | Moderate (aggregation logic) | None (natural language) | None (natural language) |
 | **Best for** | Dashboards, BI tools, reports | Custom apps, real-time, granular analysis | Ad-hoc exploration, learning the data model | Ad-hoc questions and bulk exports from an AI client |
@@ -178,7 +178,7 @@ All three agree on 1.2% idle. The ratio is consistent even though absolute hours
 
 **Strengths:**
 - No code required, and it returns the SQL it ran
-- About 6–10s for the four questions above (one run each), where Ace took 30–46s in this guide
+- About 6–10s for the four questions above in October 2026 (one run each), where Ace took 30–46s in this guide. Re-measured in December 2026 on newer demo databases: about 10–13s for small questions and 18–26s for joined questions or a day of GPS data
 - Compact, structured response with a `row_count` that matched every CSV we downloaded (6 files, 1.29 million rows, no duplicate rows)
 - Good for bulk exports into a warehouse: the [MotherDuck warehouse skill](../skills/geotab-motherduck-warehouse/SKILL.md) is built on it
 
@@ -186,9 +186,10 @@ All three agree on 1.2% idle. The ratio is consistent even though absolute hours
 - Adds `IsTracked = TRUE` to questions about "the fleet", which silently leaves out any untracked devices (and returns an empty or zero answer if none qualify), with no error. Say "include every device; do not filter on IsTracked"
 - Can quietly answer for a different date range than you asked for, and its `Trip` table lagged by 1 h 44 min in one test (GPS and engine status were 11–23s behind)
 - Converts distances to miles unless you ask for kilometers
-- About 60s tool limit, so big exports need to be split into windows
+- About 60s tool limit, so big exports need to be split into windows, and a question with many parts can time out
+- Can't see some things at all (maintenance reminders, rated fuel economy, fuel prices), and may fill the gap with an invented constant or an empty column instead of saying so. Read the SQL
 
-A ranked list of these behaviors, with prompts that avoid them, is in the skill's [QUIRKS.md](../skills/geotab-motherduck-warehouse/references/QUIRKS.md).
+How to ask questions and read the answers is in [DATA_AGENT.md](../skills/geotab/references/DATA_AGENT.md), with a dated list of oddities in [DATA_AGENT_QUIRKS.md](../skills/geotab/references/DATA_AGENT_QUIRKS.md). A ranked list of the behaviors that matter when loading a warehouse is in the warehouse skill's [QUIRKS.md](../skills/geotab-motherduck-warehouse/references/QUIRKS.md).
 
 **Guide:** [OFFICIAL_MCP_CONNECTOR.md](./OFFICIAL_MCP_CONNECTOR.md) | **Skill:** [DATA_AGENT_TO_CSV.md](../skills/geotab-motherduck-warehouse/references/DATA_AGENT_TO_CSV.md)
 

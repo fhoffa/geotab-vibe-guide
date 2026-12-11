@@ -6,7 +6,7 @@ obvious from a single file. If you change one of these on purpose, update this d
 
 ## Quirk catalog (the most-edited surface)
 
-The data-agent quirk catalog (**18 quirks, `Q1…Q18`**) lives in [`references/QUIRKS.md`](references/QUIRKS.md);
+The data-agent quirk catalog (**19 quirks, `Q1…Q19`**) lives in [`references/QUIRKS.md`](references/QUIRKS.md);
 a lean mirror is in [`SKILL.md`](SKILL.md); the evidence behind it is in
 [`references/EVIDENCE_LOG.md`](references/EVIDENCE_LOG.md) §1b.
 
@@ -54,8 +54,9 @@ a lean mirror is in [`SKILL.md`](SKILL.md); the evidence behind it is in
 
 ## Reference databases (current state — for live validation)
 
-**Geotab side:** `demo_fh8` and `demo_fh_vegas8` on `my.geotab.com` (50 devices each) are the
-databases the data-agent probes P19–P27 ran on. Geotab DB names are MyGeotab login names — **not** the MotherDuck
+**Geotab side:** `demo_fh9` and `demo_fh_vegas9` on `my.geotab.com` (50 devices each) are the current
+reference databases (P43–P46, 2026-12-10/11). `demo_fh8` and `demo_fh_vegas8`, where probes P19–P42 ran, no
+longer exist (checked 2026-12-11). Geotab DB names are MyGeotab login names — **not** the MotherDuck
 `geotab_<source>` names below.
 
 `geotab_demo_fh4` and `geotab_Demo_fh_vegas4` are the live MotherDuck mirrors the MotherDuck-side evidence was measured on (their early batches are tagged `_source_channel='ace_csv'`; new loads use `agent_csv`). As of the
@@ -71,5 +72,5 @@ provenance names above. Don't reintroduce the removed objects.
 ## Before pushing
 
 - `bash tests/gem-validation/run.sh` (repo pre-commit).
-- Confirm internal `.md` links resolve and every bare `Q#` reference stays within `Q1…Q18`.
+- Confirm internal `.md` links resolve and every bare `Q#` reference stays within `Q1…Q19`.
 - If you touched the live mirrors, append a dated row to `EVIDENCE_LOG.md` §2.

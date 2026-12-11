@@ -11,7 +11,8 @@ reproduced. Measurements, SQL and prompts live in [`EVIDENCE_LOG.md`](EVIDENCE_L
 
 **How this catalog was checked (2026-10-30):** every quirk was re-run with repeats and, where possible, a
 control (a pinned prompt, the Get API as ground truth, or a downloaded CSV) on two demo fleets (`demo_fh8`,
-`demo_fh_vegas8`, 50 vehicles each, `my.geotab.com`). Both are demo fleets, all in UTC; none of it has been tried on a production fleet. Verdict legend: ✅ reproduced · ◐ reproduced in a narrower form than first
+`demo_fh_vegas8`, 50 vehicles each, `my.geotab.com`; spot-checked again on `demo_fh9`/`demo_fh_vegas9`
+2026-12-10/11, P43–P46). Both are demo fleets, all in UTC; none of it has been tried on a production fleet. Verdict legend: ✅ reproduced · ◐ reproduced in a narrower form than first
 believed · ➖ not reproduced (kept as a cheap precaution) · ❔ not testable here.
 
 > **Assume non-determinism.** Frequencies are observed tendencies from small samples, not guarantees. The safe
@@ -25,7 +26,7 @@ empty with no explanation, before anyone reaches the subtler problems. Parts 1�
 tiers (🔴 / 🟡 / ⚪). Other files cite quirks as `Q#`; IDs are stable once published, so add a new quirk at the next
 free number and note its rank here instead of renumbering.
 
-## Part 1 — Wrong or missing data, with no error (Q1–Q7)
+## Part 1 — Wrong or missing data, with no error (Q1–Q7, Q19)
 
 - **Q1 — Roster-based asks get default population filters (`IsTracked = TRUE`, `Device_ActiveTo >= now`, `GpsValid = 1`) that silently drop untracked or inactive devices.**
   When the ask is about "the fleet / vehicles / devices" (or lists by device), the agent builds on
@@ -51,7 +52,8 @@ free number and note its rank here instead of renumbering.
   showed trips starting through 01:07 on 10-30, and ≥ 9 trips starting after 23:24:03 on 10-29 — so the `Trip`
   table was **≥ 1 h 44 min behind** while `GpsLogs` and `StatusData` were **11–23 s** behind. `stale` also appeared
   on correct results and on a genuinely empty window, so it means "your window reaches past what I have", not
-  "this answer is wrong". **Action:** on `freshness: stale`, read the message, compare the **returned min/max
+  "this answer is wrong". The message can also say the range "was adjusted" when the SQL's bounds match the ask
+  (`fresh`, 1/1 on `demo_fh9`, P43): compare the SQL, don't trust the message alone. **Action:** on `freshness: stale`, read the message, compare the **returned min/max
   timestamps (or the SQL's date bounds) to the window you asked for**, and keep trips behind a `Get`-based
   completeness check; take watermarks from `max(silver)`. **Seen:** ✅ the `Trip` table was fresh at ≈ 23:45 UTC and ≥ 1 h 44 min behind at 01:08; all 4 trip asks run after
   01:00 that reached past 23:24 were `stale`. *(P34.)*
@@ -68,7 +70,8 @@ free number and note its rank here instead of renumbering.
   that matches a diagnostic's *name*: "engine readings", "status data" and "fault codes" all went to the right
   table (`StatusData`, `FaultData`). **Action:** *name the table* (`GpsLogs`, `Trip`, `StatusData`, `FaultData`,
   `Events` — see Q16) and read the `FROM` every load. **Seen:** ◐ 2/2 for the "engine status" phrasing, 0/4 for
-  other phrasings. *(P24, P30.)*
+  other phrasings. Also seen 2026-12-10: "past due on any **maintenance reminder**" and "**service-due** diagnostic
+  at or below zero" → `Diagnostic` catalog 2/2 (195, 188 rows); naming `StatusData` fixed it (P46). *(P24, P30, P46.)*
 - **Q7 — Predicates and joins vary per run; read them.** Observed guards: `DATE(GpsDateTime) BETWEEN d−1 AND d+1`
   style pads (widening) and the Q3 shift (narrowing). Observed joins: `LEFT JOIN LatestVehicleMetadata … AND <ts>
   BETWEEN Device_ActiveFrom AND Device_ActiveTo` in **every** join seen (≥ 10) — no fan-out, no inner-join drops.
@@ -76,6 +79,14 @@ free number and note its rank here instead of renumbering.
   SQL. **Action:** read the SQL; dedup silver on the parsed natural key; in the shape check expect
   `csv_rows ≥ distinct keys`. **Seen:** guards ✅ every query (the identical "most recent status reading" prompt run 6×: look-back window 3, 7 ×3 and 30 days, 5 answered, 0 of 5 answers clipped; P39); duplicates ➖ **0 in 6 downloaded CSVs (1.29M rows)**;
   fan-out ➖ 0. *(P21, P25, P32.)*
+- **Q19 — A column can carry something other than what its name says: substituted columns, invented constants and ids, NULL placeholders.**
+  *(Added 2026-12-11; ranks with Q4 — wrong data under a plausible header.)* The agent writes `X AS <name you asked
+  for>` when it picks a nearby column (`FailureMode_Description AS FailureModeId`), puts numbers you never gave into
+  the SQL (a fuel price, a CO2 factor), filters on a diagnostic id that does not exist, and fills a part it can't
+  answer with `CAST(NULL AS …)` — all under `status: success`. **Action:** read every `AS` alias and literal in
+  the SQL; reject a load whose requested column is aliased from a different source column or is a `NULL` cast;
+  confirm unfamiliar ids with `Get Diagnostic`; ask for one thing per call. **Seen:** substitution ✅ 1/1, invented
+  id ✅ 1/1 (confirmed absent via `Get`), embedded constants ✅ 2/2, NULL placeholders ✅ 2 of 3 many-part asks. *(P45.)*
 
 ## Part 2 — Operational: derails or misleads the run, usually visibly (Q8–Q15)
 
@@ -86,7 +97,8 @@ free number and note its rank here instead of renumbering.
   502 `data_agent_query_failed` and passed on retry. One call during polling returned HTTP 503 `data_agent_rejected` and passed on retry. **Action:** chunk windows (StatusData ≤ 1 day; GPS and
   trips ≤ 1–2 days), **retry once**, then shrink or rephrase; never put future dates in a prompt. *(P25, P27, P35.)*
 - **Q9 — One column's case drifts.** Requested `Data`, the CSV header was `DATA` (3/3 StatusData CSVs). Every
-  other requested column kept its name (GPS, trips, exceptions). **Action:** key by the CSV header, alias into
+  other requested column kept its name (GPS, trips, exceptions). Reserved-word names do it too: `SOURCE`, `SECTION`,
+  `SCOPE` (2026-12-10). **Action:** key by the CSV header, alias into
   bronze/silver. *(P25, P32.)*
 - **Q10 — KPI-flavored asks use a pre-aggregated, device-local rollup.** "Total distance yesterday" came from
   `VehicleKPI_Daily` with `Local_Date`. On these all-UTC fleets the rollup **equaled the raw trip sum exactly**
@@ -104,8 +116,8 @@ free number and note its rank here instead of renumbering.
   **Action:** compare against the Get API or count events in a recent window before deciding which it is.
   GPS/StatusData are continuous (lag 11–23 s measured, 4 samples). *(P26, P34.)*
 - **Q13 — Wrong database or server name.** The Geotab database is the MyGeotab login name (e.g. `demo_fh8`),
-  **not** the MotherDuck `geotab_<source>` name. A wrong name gives `-32601 Database '…' was not found on
-  my.geotab.com`. **Action:** ask the user; pass `server` for `gov.geotab.com` and other hosts. **Seen:** ✅ 3/3
+  **not** the MotherDuck `geotab_<source>` name. A wrong name gives `Database '…' was not found on
+  my.geotab.com` (code `-32601` in October; `-32588 DbUnavailableException` on 2026-12-11). **Action:** ask the user; pass `server` for `gov.geotab.com` and other hosts. **Seen:** ✅ 3/3
   wrong names, 2/2 right names. *(ledger 2026-10-29.)*
 - **Q14 — Just-changed configuration reaches the agent about 25 minutes after the Get API.** A zone created with
   `Add` was visible to `Get` immediately and to the agent's `Zones` table **between 23 and 29 minutes later**
@@ -122,8 +134,10 @@ free number and note its rank here instead of renumbering.
 
 - **Q16 — The response envelope and table names.** `{status, sql, data_preview[20], row_count, data_uri, turn_id,
   freshness{status,message}}`, ~5–10 KB, inline, consistent across ~45 calls. Full result = CSV at `data_uri`
-  (one file every time, up to 53 MB). Calls are **stateless** — rephrase a follow-up in full, or pass the previous
-  SQL + the change in `delegation_context` (the agent re-derives its own guards, so re-read the SQL). Four
+  (one file every time, up to 53 MB). Each column is described in `columns[{name, kind}]` (`text`, `number`,
+  `instant`, `local_datetime`, `duration_seconds`). Calls are **stateless** — rephrase a follow-up in full, or
+  describe the change **in plain words** in `delegation_context` (the tool's description now forbids SQL, function
+  names and semicolons there; the agent re-derives its own guards, so re-read the SQL). Four
   parallel calls succeeded repeatedly. Table names are the agent's, not the Get API's: exceptions live in
   **`Events`** (not `ExceptionEvent`), GPS in `GpsLogs`, trips in `Trip`, readings in `StatusData`, faults in
   `FaultData`.
@@ -131,13 +145,14 @@ free number and note its rank here instead of renumbering.
   `GpsDateTime`/`TripStartDateTime` are naive ISO (`2026-10-29T22:00:05.617000`). Land everything as
   `all_varchar` in bronze and parse with `TRY_CAST`/`replace` in the derive.
 - **Q18 — The signed URL lasts 24 h** (`X-Goog-Expires=86400`) and the bucket region varies by database
-  (`…-prod-us`, `…-prod-eu`). Load promptly; log the `gs://bucket/object` path, never the signature (rule #8).
+  (`…-prod-us`, `…-prod-eu`; the database→region mapping flipped between the \*8 and \*9 demo databases, so
+  never key on it). Load promptly; log the `gs://bucket/object` path, never the signature (rule #8).
   If a client ever returns several URLs for one answer, load **every** one.
 
 ## Defensive habits (always on — cheap, uniform)
 
 1. Read `sql` → lint it ([`QUALITY_AND_REPAIR.md`](QUALITY_AND_REPAIR.md) §2). It exposes the *semantic*
-   issues (Q1, Q3–Q7, Q10, Q11). It does **not** expose data-shape issues, which need their own checks:
+   issues (Q1, Q3–Q7, Q10, Q11, Q19). It does **not** expose data-shape issues, which need their own checks:
    `row_count` vs CSV `COUNT(*)` (Q2, Q8), min/max of the returned window vs the asked window (Q3), and
    natural-key dedup in silver (Q7).
 2. Bronze append-only, silver derived and deduped, quality battery after every load.

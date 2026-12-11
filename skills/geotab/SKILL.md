@@ -1,6 +1,6 @@
 ---
 name: geotab
-description: Complete guide for Geotab fleet management development. Use for any task involving the Geotab API, MyGeotab Add-Ins, Zenith styling, or Ace AI queries. This unified skill covers Python API, JavaScript Add-Ins, React components, and natural language fleet queries.
+description: Complete guide for Geotab fleet management development. Use for any task involving the Geotab API, MyGeotab Add-Ins, Zenith styling, natural-language fleet questions through the MyGeotab MCP data agent (AskDataAgent), or Ace AI queries. This unified skill covers Python API, JavaScript Add-Ins, React components, and natural language fleet queries.
 license: Apache-2.0
 metadata:
   author: Felipe Hoffa (https://www.linkedin.com/in/hoffa/)
@@ -13,17 +13,19 @@ This is the unified skill for all Geotab fleet management development. Navigate 
 
 ## Choosing a Data Channel
 
-Geotab has three ways to get fleet data. Pick based on the task:
+Geotab has four ways to get fleet data. Pick based on the task:
 
 | Need | Channel | Reference | Speed |
 |------|---------|-----------|-------|
 | Pre-aggregated KPIs (distance, fuel, idle, safety) for dashboards/reports | **OData Data Connector** | [DATA_CONNECTOR.md](references/DATA_CONNECTOR.md) | ~5–11s |
 | Raw entities (trips, devices, GPS, faults) or real-time data | **MyGeotab API** | [API_QUICKSTART.md](references/API_QUICKSTART.md) | ~0.5–2s |
-| Natural language questions, ad-hoc exploration | **Geotab Ace** | [ACE_API.md](references/ACE_API.md) | ~30–45s |
+| Natural language questions through the MyGeotab MCP (Claude, ChatGPT, other assistants) | **Data agent** (`AskDataAgent`) | [DATA_AGENT.md](references/DATA_AGENT.md) | ~10–25s |
+| Natural language questions from your own code (Add-Ins, scripts) | **Geotab Ace** (`GetAceResults`) | [ACE_API.md](references/ACE_API.md) | ~30–45s |
 
 **Key constraints:**
 - **Data Connector** requires HTTP Basic Auth on a separate server — **not usable from Add-Ins** (they only get a session token). Use for server-side scripts, Python apps, and BI tools. Supports `$select` (column selection) and `$filter` (row filtering) for server-side query customization. **Respects user permissions** (group/vehicle scope).
 - **API** is the only channel for real-time data (`DeviceStatusInfo`) and works everywhere including Add-Ins. Scales well for targeted queries (one vehicle's trips, one device's location), but **"fetch all trips for the whole fleet and aggregate in code" doesn't scale** to production fleets with thousands of vehicles. Use the Data Connector for fleet-wide KPIs at scale. **Respects user permissions** (group/vehicle scope).
+- **Data agent** (MCP) returns the SQL it ran, a 20-row preview and a CSV link with every row. It is stateless (one thing per call), may add filters or constants you didn't ask for, and cannot see maintenance reminders: read the SQL every time. See [DATA_AGENT_QUIRKS.md](references/DATA_AGENT_QUIRKS.md). **Respects user permissions** (group/vehicle scope).
 - **Ace** is great for exploration but slow, may apply implicit filters, and results can vary between runs. **Respects user permissions** (group/vehicle scope).
 - For trip-level or per-event detail, use the **API** — the Data Connector only has daily/hourly/monthly aggregates.
 
@@ -36,7 +38,8 @@ Full comparison with benchmarks: [DATA_ACCESS_COMPARISON.md](../../guides/DATA_A
 | **Connect to API** | [API_QUICKSTART.md](references/API_QUICKSTART.md) | Python authentication, fetching data, entity types |
 | **Build Add-Ins** | [ADDINS.md](references/ADDINS.md) | Create custom MyGeotab pages (vanilla JS) |
 | **Style with Zenith** | [ZENITH_STYLING.md](references/ZENITH_STYLING.md) | React components matching MyGeotab look |
-| **AI Queries** | [ACE_API.md](references/ACE_API.md) | Natural language fleet queries via Geotab Ace |
+| **Ask questions via MCP** | [DATA_AGENT.md](references/DATA_AGENT.md) | Natural language fleet questions with `AskDataAgent`, plus [observed quirks](references/DATA_AGENT_QUIRKS.md) |
+| **AI Queries from code** | [ACE_API.md](references/ACE_API.md) | Natural language fleet queries via the Geotab Ace API |
 | **Data Connector** | [DATA_CONNECTOR.md](references/DATA_CONNECTOR.md) | OData API for pre-aggregated KPIs, safety, faults |
 
 ## Reference Files
@@ -48,7 +51,9 @@ Full comparison with benchmarks: [DATA_ACCESS_COMPARISON.md](../../guides/DATA_A
 | [API_QUICKSTART.md](references/API_QUICKSTART.md) | Starting with Geotab API, fetching devices/trips/drivers, Python development |
 | [ADDINS.md](references/ADDINS.md) | Building custom pages in MyGeotab, JavaScript Add-Ins |
 | [ZENITH_STYLING.md](references/ZENITH_STYLING.md) | Upgrading Add-Ins to professional React UI |
-| [ACE_API.md](references/ACE_API.md) | Natural language queries, trend analysis, AI insights |
+| [DATA_AGENT.md](references/DATA_AGENT.md) | Natural language questions through the MyGeotab MCP: phrasing, reading the SQL, the 20-row preview and CSV, what it can't answer |
+| [DATA_AGENT_QUIRKS.md](references/DATA_AGENT_QUIRKS.md) | Dated list of the data agent's observed oddities, with evidence |
+| [ACE_API.md](references/ACE_API.md) | Natural language queries from your own code (Add-Ins, scripts) via `GetAceResults` |
 
 ### Data Analysis
 
